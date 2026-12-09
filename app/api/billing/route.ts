@@ -4,6 +4,7 @@ import { v2Client } from "@/lib/v2/server";
 import { billingBoundary, billingEnabled, rpc } from "@/lib/billing/server";
 import { StripeTestProvider } from "@/lib/billing/stripe";
 import { executeBilling } from "@/lib/billing/service";
+import { private01BillingGate } from "@/lib/billing/private-common-test-01.mjs";
 import { BillingError, uuid, validSelection } from "@/lib/billing/domain";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -49,6 +50,15 @@ export async function GET(req: Request) {
     const auth = await client.auth.getUser();
     if (auth.error || !auth.data.user)
       return reply({ error: "ログインしてください。" }, 401);
+    if (action === "private-test-entitlement") {
+      if (u.searchParams.size !== 1) return reply({ state: "closed" }, 404);
+      const value = await private01BillingGate(auth.data.user, async () => {
+        const fresh = await client.auth.getUser();
+        return fresh.error ? null : fresh.data.user;
+      });
+      // This status-only internal branch never returns an account, contract or checkout URL.
+      return reply({ state: value.state }, value.state === "closed" ? 404 : 200);
+    }
     const room = u.searchParams.get("roomId");
     if (room !== null && !uuid(room)) return fail("INVALID_INPUT");
     const r = room
